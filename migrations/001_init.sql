@@ -1,0 +1,92 @@
+-- CREATE DATABASE approver; -- jika belum ada
+-- GO
+-- USE approver; GO
+
+CREATE TABLE companies (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  name NVARCHAR(200) NOT NULL UNIQUE
+);
+GO
+
+CREATE TABLE users (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  name NVARCHAR(200) NOT NULL,
+  email NVARCHAR(320) NOT NULL UNIQUE,
+  password_hash NVARCHAR(200) NOT NULL,
+  role NVARCHAR(20) NOT NULL CHECK (role IN ('APPLICANT','PB1','PB2','BO','ADMIN')),
+  company_id BIGINT NULL REFERENCES companies(id),
+  is_active BIT NOT NULL DEFAULT 1,
+  created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+CREATE TABLE requests (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  request_no NVARCHAR(40) NOT NULL UNIQUE,
+  applicant_id BIGINT NOT NULL REFERENCES users(id),
+  company_id BIGINT NOT NULL REFERENCES companies(id),
+  title NVARCHAR(300) NOT NULL,
+  description NVARCHAR(MAX) NULL,
+  amount DECIMAL(18,2) NOT NULL DEFAULT 0,
+  currency NVARCHAR(10) NOT NULL DEFAULT 'IDR',
+  pre_approval_ref NVARCHAR(200) NULL,
+  status NVARCHAR(40) NOT NULL CHECK (status IN (
+    'DRAFT','SUBMITTED','UNDER_REVIEW_PB1','UNDER_REVIEW_PB2','UNDER_REVIEW_BO',
+    'NEEDS_REVISION','REJECTED','APPROVED_FINAL','ARCHIVED'
+  )),
+  current_step INT NOT NULL DEFAULT 0,
+  submitted_at DATETIME2(0) NULL,
+  finalized_at DATETIME2(0) NULL,
+  archived_at DATETIME2(0) NULL,
+  created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME(),
+  updated_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+CREATE TABLE approval_steps (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  request_id BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  step_order INT NOT NULL CHECK (step_order BETWEEN 1 AND 3),
+  approver_role NVARCHAR(10) NOT NULL CHECK (approver_role IN ('PB1','PB2','BO')),
+  approver_id BIGINT NULL REFERENCES users(id),
+  decision NVARCHAR(10) NOT NULL DEFAULT 'PENDING' CHECK (decision IN ('PENDING','APPROVED','RETURNED','REJECTED')),
+  decision_at DATETIME2(0) NULL,
+  notes NVARCHAR(MAX) NULL
+);
+GO
+
+CREATE TABLE attachments (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  request_id BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  file_name NVARCHAR(255) NOT NULL,
+  file_path NVARCHAR(1000) NOT NULL,
+  file_type NVARCHAR(100) NULL,
+  uploaded_by BIGINT NOT NULL REFERENCES users(id),
+  uploaded_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+CREATE TABLE comments (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  request_id BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  body NVARCHAR(MAX) NOT NULL,
+  created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+CREATE TABLE audit_logs (
+  id BIGINT IDENTITY(1,1) PRIMARY KEY,
+  request_id BIGINT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  actor_id BIGINT NOT NULL REFERENCES users(id),
+  action NVARCHAR(50) NOT NULL,
+  from_status NVARCHAR(40) NULL,
+  to_status NVARCHAR(40) NULL,
+  meta_json NVARCHAR(MAX) NULL,
+  created_at DATETIME2(0) NOT NULL DEFAULT SYSUTCDATETIME()
+);
+GO
+
+CREATE INDEX idx_requests_status ON requests(status);
+CREATE INDEX idx_steps_request ON approval_steps(request_id);
+GO
